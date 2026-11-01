@@ -62,6 +62,18 @@ def test_static_pages_render_without_database(offline_client):
         assert "?" in body   # sidebar counts unknown
 
 
+def test_start_page_has_logo_and_tile_icons(offline_client):
+    body = offline_client.get("/").get_data(as_text=True)
+    assert body.count('class="tile"') == body.count('<svg class="icon"') == 7
+    for name in ("logo.svg", "icons.svg"):
+        assert f"/static/{name}?v=" in body
+        response = offline_client.get(f"/static/{name}")
+        assert response.status_code == 200 and response.mimetype == "image/svg+xml"
+    sprite = offline_client.get("/static/icons.svg").get_data(as_text=True)
+    for symbol in ("mentor", "mentees", "changes", "maintenance", "stats", "search", "log"):
+        assert f'<symbol id="{symbol}"' in sprite
+
+
 def test_database_down_gives_503(offline_client):
     response = offline_client.get("/mentoren")
     assert response.status_code == 503
