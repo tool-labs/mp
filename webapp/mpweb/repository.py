@@ -180,27 +180,31 @@ class MPRepository(BaseRepository):
     def find_mentees(self, pattern, active=True, inactive=True, exact=False):
         if not active and not inactive:
             return []
-        cond = "me.mentee_user_name = %s" if exact else "me.mentee_user_name REGEXP %s"
+        cond = "me.mentee_user_name = %s" if exact else "me.mentee_user_name COLLATE utf8mb4_unicode_ci REGEXP %s"
         return self._regexp(f"""
             SELECT me.mentee_user_id, me.mentee_user_name, {_MENTEE_STATUS}
             FROM mentee me LEFT JOIN mentee_mentor mm ON mm.mm_mentee_id = me.mentee_user_id
             WHERE {cond}
             GROUP BY me.mentee_user_id, me.mentee_user_name
             {_activity_having(active, inactive)}
-            ORDER BY me.mentee_user_name""", (pattern,))
+            ORDER BY me.mentee_user_name COLLATE utf8mb4_unicode_ci""", (pattern,))
 
     def suggest_names(self, prefix, where="all", limit=15):
         like = prefix.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
         parts, args = [], []
         if where in ("all", "mentor"):
-            parts.append("SELECT mentor_user_name AS name FROM mentor WHERE mentor_user_name LIKE %s")
+            parts.append("SELECT mentor_user_name COLLATE utf8mb4_bin AS name FROM mentor "
+                         "WHERE mentor_user_name LIKE %s")
             args.append(like)
         if where in ("all", "mentee"):
-            parts.append("SELECT mentee_user_name AS name FROM mentee WHERE mentee_user_name LIKE %s")
+            parts.append("SELECT mentee_user_name COLLATE utf8mb4_bin AS name FROM mentee "
+                         "WHERE mentee_user_name COLLATE utf8mb4_unicode_ci LIKE %s")
             args.append(like)
         if not parts:
             return []
-        sql = " UNION ".join(parts) + " ORDER BY name LIMIT %s"
+        # utf8mb4_bin: similar names of different users are not merged by the UNION
+        sql = (f"SELECT name FROM ({' UNION '.join(parts)}) names "
+               "ORDER BY name COLLATE utf8mb4_unicode_ci LIMIT %s")
         return [row["name"] for row in self.all(sql, (*args, limit))]
 
     # ------------------------------------------------------------ relations
@@ -419,7 +423,7 @@ class MPRepository(BaseRepository):
             FROM mentee_mentor mm
             JOIN mentee me ON me.mentee_user_id = mm.mm_mentee_id
             JOIN mentor mo ON mo.mentor_user_id = mm.mm_mentor_id
-            WHERE mm.mm_stop IS NULL ORDER BY me.mentee_user_name""")
+            WHERE mm.mm_stop IS NULL ORDER BY me.mentee_user_name COLLATE utf8mb4_unicode_ci""")
 
     def ensure_mentor(self, mentor_id, user_name, today):
         """Add the mentor or update a changed name; returns ``"new"``, ``"renamed"`` or ``None``."""
@@ -476,7 +480,7 @@ class MPRepository(BaseRepository):
             JOIN mentee me ON me.mentee_user_id = mm.mm_mentee_id
             JOIN mentor mo ON mo.mentor_user_id = mm.mm_mentor_id
             WHERE mm.mm_stop IS NULL AND me.mentee_is_hidden = 0
-            ORDER BY me.mentee_user_name""")
+            ORDER BY me.mentee_user_name COLLATE utf8mb4_unicode_ci""")
 
     def finished_in_month(self, year, month):
         """Finished mentorings (non-hidden mentees) of a month and the running number of the first one.
@@ -493,7 +497,7 @@ class MPRepository(BaseRepository):
             JOIN mentee me ON me.mentee_user_id = mm.mm_mentee_id
             JOIN mentor mo ON mo.mentor_user_id = mm.mm_mentor_id
             WHERE mm.mm_stop >= %s AND mm.mm_stop < %s AND me.mentee_is_hidden = 0
-            ORDER BY mm.mm_stop, mo.mentor_user_id, me.mentee_user_name""", (first, after))
+            ORDER BY mm.mm_stop, mo.mentor_user_id, me.mentee_user_name COLLATE utf8mb4_unicode_ci""", (first, after))
         before = self.scalar("""
             SELECT COUNT(*) FROM mentee_mentor mm
             JOIN mentee me ON me.mentee_user_id = mm.mm_mentee_id

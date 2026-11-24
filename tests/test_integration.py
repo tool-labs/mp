@@ -149,6 +149,16 @@ def test_hidden_and_deleted_recent_changes_are_removed(databases):
     assert mp.recent_change_ids() == [10]
 
 
+def test_similar_mentee_names_are_different_users(databases, client):
+    mp, _wiki = repos(databases)
+    for mentee_id, name in ((801, "Müller"), (802, "MÜLLER"), (803, "Muller")):
+        assert mp.ensure_mentee(mentee_id, name) == "new"
+    assert [row["mentee_user_id"] for row in mp.find_mentees("Muller", exact=True)] == [803]
+    # searching still ignores the case
+    assert {row["mentee_user_id"] for row in mp.find_mentees("^müller$")} >= {801, 802}
+    assert "Müller" in mp.suggest_names("mü", "mentee")
+
+
 def test_maintenance_pages(client):
     assert "/mentor/104" in text(client.get("/wartung/ex-mentoren"))        # Dave not in category
     assert "/mentor/101\"" not in text(client.get("/wartung/ex-mentoren"))
