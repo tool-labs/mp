@@ -2,6 +2,7 @@
 from flask import Blueprint, flash, g, redirect, render_template, request, url_for
 
 from .. import auth
+from ..comentors import normalize_user
 from ..db import get_mp
 
 bp = Blueprint("auth", __name__)
@@ -17,7 +18,7 @@ def _safe_next(target):
 @bp.route("/anmelden", methods=["GET", "POST"])
 def login():
     if request.method == "POST":
-        user = request.form.get("user", "").strip()
+        user = normalize_user(request.form.get("user", ""))
         password = request.form.get("password", "")
         mp = get_mp()
         credentials = mp.get_credentials(user) if user else None

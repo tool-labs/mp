@@ -296,11 +296,14 @@ class MPRepository(BaseRepository):
     # ------------------------------------------------------------ auth
 
     def get_credentials(self, user_name):
+        # the collation ignores case and accents, but such names belong to different accounts;
+        # the first comparison uses the index
         return self.one("""
             SELECT m.mentor_user_id, m.mentor_user_name, a.ma_password_hash,
                    a.ma_legacy_hash, a.ma_legacy_salt
             FROM mentor m JOIN mentor_auth a ON a.ma_mentor_id = m.mentor_user_id
-            WHERE m.mentor_user_name = %s""", (user_name,))
+            WHERE m.mentor_user_name = %s
+              AND m.mentor_user_name = %s COLLATE utf8mb4_bin""", (user_name, user_name))
 
     def set_password_hash(self, mentor_id, password_hash):
         return self.execute("""

@@ -208,6 +208,16 @@ def test_unknown_user_or_without_password_cannot_login(login):
     assert login(user="Niemand").status_code == 200
 
 
+@pytest.mark.parametrize("name", ["ALICE", "Älice", "AliCe"])
+def test_login_needs_the_exact_name(login, name):
+    assert login(user=name).status_code == 200
+
+
+@pytest.mark.parametrize("name", ["alice", " Alice ", "Alice_"])
+def test_login_accepts_the_name_as_mediawiki_does(login, name):
+    assert login(user=name).status_code == 302
+
+
 def test_login_redirects_to_next(client):
     token = csrf_from(client.get("/anmelden"))
     response = client.post("/anmelden?next=/mentor/102", data={"user": "Alice", "password": ALICE_PASSWORD,
