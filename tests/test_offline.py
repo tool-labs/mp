@@ -1,5 +1,6 @@
 """Routing tests that do not need a database: legacy redirects and error pages."""
 import pytest
+from mpweb.views.auth import _safe_next
 
 
 @pytest.mark.parametrize("query,location", [
@@ -137,3 +138,11 @@ def test_html_is_gzipped_but_small_and_binary_responses_are_not(offline_client):
     assert "Content-Encoding" not in small.headers
     png = offline_client.get("/static/favicon-256x256.png", headers={"Accept-Encoding": "gzip"})
     assert png.status_code == 200 and "Content-Encoding" not in png.headers
+
+
+@pytest.mark.parametrize("target", ["//evil.example", "/\\evil.example", "/\t/evil.example", "/\n/evil.example",
+                                    "https://evil.example", "x", "", None])
+def test_next_must_be_a_local_path(offline_client, target):
+    with offline_client.application.test_request_context():
+        assert _safe_next(target) == "/"
+        assert _safe_next("/mentor/102?x=//y") == "/mentor/102?x=//y"

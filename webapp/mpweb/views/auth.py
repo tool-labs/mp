@@ -1,4 +1,6 @@
 """Login, logout and password change."""
+import re
+
 from flask import Blueprint, flash, g, redirect, render_template, request, url_for
 
 from .. import auth
@@ -6,11 +8,13 @@ from ..comentors import normalize_user
 from ..db import get_mp
 
 bp = Blueprint("auth", __name__)
+_LOCAL_PATH_RE = re.compile(r"/(?!/)[^\x00-\x1f\x7f\\]*")
 
 
 def _safe_next(target):
-    # only allow local paths, never another host
-    if target and target.startswith("/") and not target.startswith("//"):
+    # only allow local paths, never another host; control characters are refused because some are
+    # dropped on the way to the browser, which turns "/<tab>/host" into "//host"
+    if target and _LOCAL_PATH_RE.fullmatch(target):
         return target
     return url_for("main.index")
 
