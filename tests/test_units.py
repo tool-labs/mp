@@ -3,7 +3,7 @@ import datetime as dt
 import xml.etree.ElementTree as ET
 
 import pytest
-from mpweb import auth, charts, comentors, config, helpers, recentchanges
+from mpweb import auth, charts, comentors, config, helpers, jobs, recentchanges
 
 # ------------------------------------------------------------------ helpers
 
@@ -279,3 +279,32 @@ def test_line_chart_is_valid_svg():
 def test_line_chart_all_zero():
     root = ET.fromstring(str(charts.line_chart({"a": [0, 0]}, ["1", "2"])))
     assert root.findall("{http://www.w3.org/2000/svg}polyline")
+
+
+# ------------------------------------------------------------------ recent changes job
+
+class FakeRecentChanges:
+    """Local table and replica for ``jobs.remove_hidden_recent_changes``."""
+
+    def __init__(self, ids, visible):
+        self.ids, self.visible, self.deleted = ids, visible, None
+
+    def recent_change_ids(self):
+        return self.ids
+
+    def visible_recent_changes(self, ids):
+        return set(ids) & set(self.visible)
+
+    def delete_recent_changes(self, ids):
+        self.deleted = set(ids)
+        return len(ids)
+
+
+@pytest.mark.parametrize("total,gone,removed", [
+    (0, 0, 0), (10, 0, 0), (10, 10, 10), (50, 50, 50), (51, 51, 0),   # few: always
+    (800, 6, 6), (800, 200, 200), (800, 201, 0), (800, 800, 0),       # many: at most a quarter
+])
+def test_remove_hidden_recent_changes(total, gone, removed):
+    fake = FakeRecentChanges(list(range(total)), range(gone, total))
+    assert jobs.remove_hidden_recent_changes(fake, fake) == removed
+    assert (fake.deleted or set()) == set(range(removed))

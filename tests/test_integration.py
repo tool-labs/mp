@@ -139,6 +139,16 @@ def test_recent_changes_job_and_page(client, databases):
     assert client.get("/mentees/aenderungen?end_time=kaputt").status_code == 400
 
 
+def test_hidden_and_deleted_recent_changes_are_removed(databases):
+    mp, wiki = repos(databases)
+    jobs.update_recent_changes(mp, wiki)
+    query(databases["wiki"], "UPDATE recentchanges_userindex SET rc_deleted = 2 WHERE rc_id = 11")
+    query(databases["wiki"], "DELETE FROM recentchanges_userindex WHERE rc_id = 12")
+    mp, wiki = repos(databases)
+    assert jobs.remove_hidden_recent_changes(mp, wiki) == 2
+    assert mp.recent_change_ids() == [10]
+
+
 def test_maintenance_pages(client):
     assert "/mentor/104" in text(client.get("/wartung/ex-mentoren"))        # Dave not in category
     assert "/mentor/101\"" not in text(client.get("/wartung/ex-mentoren"))

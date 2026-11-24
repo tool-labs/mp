@@ -60,8 +60,10 @@ CREATE TABLE recentchanges_userindex (
   rc_old_len int DEFAULT NULL,
   rc_new_len int DEFAULT NULL,
   rc_log_type varbinary(255) DEFAULT NULL,
-  rc_params blob DEFAULT NULL
+  rc_params blob DEFAULT NULL,
+  rc_deleted tinyint unsigned NOT NULL DEFAULT 0
 );
+CREATE VIEW recentchanges AS SELECT rc_id, rc_deleted FROM recentchanges_userindex;
 CREATE TABLE comment_recentchanges (
   comment_id bigint unsigned NOT NULL PRIMARY KEY,
   comment_text blob NOT NULL

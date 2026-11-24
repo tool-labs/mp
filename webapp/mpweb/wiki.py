@@ -104,6 +104,14 @@ class WikiRepository(BaseRepository):
                 result[int(row["page_id"])] = to_text(row["page_title"]).replace("_", " ")
         return result
 
+    def visible_recent_changes(self, rc_ids):
+        """Subset of *rc_ids* that still is in the recent changes and not (partly) hidden."""
+        visible = set()
+        for chunk in _chunks(set(rc_ids)):
+            rows = self.all("SELECT rc_id FROM recentchanges WHERE rc_id IN %s AND rc_deleted = 0", (chunk,))
+            visible.update(int(row["rc_id"]) for row in rows)
+        return visible
+
     def mentee_recent_changes(self, since):
         """Recent changes of all users in the mentee category since *since*.
 

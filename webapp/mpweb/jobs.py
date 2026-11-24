@@ -22,6 +22,8 @@ log = logging.getLogger("mpweb.jobs")
 
 ANALYTICS_HOST = "dewiki.analytics.db.svc.wikimedia.cloud"
 RC_KEEP_DAYS = 30
+# more recent changes than this that are gone at once: do not trust the replica
+GONE_MIN, GONE_MAX_SHARE = 50, 0.25
 META_COMENTORS_REVID = "comentors_revid"
 
 
@@ -38,8 +40,21 @@ def update_recent_changes(mp, wiki, now=None):
     rows = wiki.mentee_recent_changes(since)
     inserted = mp.insert_recent_changes(rows)
     deleted = mp.delete_recent_changes_before(oldest)
-    log.info("recent changes: %d fetched, %d new, %d expired", len(rows), inserted, deleted)
+    hidden = remove_hidden_recent_changes(mp, wiki)
+    log.info("recent changes: %d fetched, %d new, %d expired, %d hidden or deleted on the wiki",
+             len(rows), inserted, deleted, hidden)
     return inserted, deleted
+
+
+def remove_hidden_recent_changes(mp, wiki):
+    """Remove the copies of changes that were hidden or whose page was deleted on the wiki."""
+    ids = set(mp.recent_change_ids())
+    gone = ids - wiki.visible_recent_changes(ids) if ids else set()
+    # so many at once is most likely a problem of the replica
+    if len(gone) > max(GONE_MIN, len(ids) * GONE_MAX_SHARE):
+        log.warning("recent changes: %d of %d are gone on the replica, nothing removed", len(gone), len(ids))
+        return 0
+    return mp.delete_recent_changes(gone)
 
 
 def refresh_comentors(mp, fetch=fetch_main_page, force=False):

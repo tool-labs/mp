@@ -358,6 +358,13 @@ class MPRepository(BaseRepository):
                         %(rc_last_oldid)s, %(rc_type)s, %(rc_source)s, %(rc_old_len)s,
                         %(rc_new_len)s, %(rc_params)s, %(rc_log_type)s)""", rows)
 
+    def recent_change_ids(self):
+        return [row["rc_id"] for row in self.all("SELECT rc_id FROM mentees_recentchanges")]
+
+    def delete_recent_changes(self, rc_ids):
+        ids = sorted(rc_ids)
+        return self.execute("DELETE FROM mentees_recentchanges WHERE rc_id IN %s", (ids,)) if ids else 0
+
     def delete_recent_changes_before(self, timestamp):
         return self.execute("DELETE FROM mentees_recentchanges WHERE rc_timestamp < %s", (timestamp,))
 
