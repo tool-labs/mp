@@ -26,14 +26,22 @@ def login():
         password = request.form.get("password", "")
         mp = get_mp()
         credentials = mp.get_credentials(user) if user else None
+        mentor_id = credentials["mentor_user_id"] if credentials else None
+        locked = bool(credentials) and mp.login_locked(mentor_id, auth.MAX_FAILED_LOGINS, auth.FAILED_LOGIN_PERIOD)
         ok, needs_rehash = auth.verify_password(credentials, password)
-        if ok:
+        if ok and not locked:
+            mp.reset_failed_logins(mentor_id)
             if needs_rehash:
-                mp.set_password_hash(credentials["mentor_user_id"], auth.hash_password(password))
-            auth.login_user(credentials["mentor_user_id"], credentials["mentor_user_name"])
+                mp.set_password_hash(mentor_id, auth.hash_password(password))
+                credentials = mp.get_credentials_by_id(mentor_id)
+            auth.login_user(credentials)
             flash(f"Willkommen, {credentials['mentor_user_name']}! Du bist angemeldet.", "success")
             return redirect(_safe_next(request.args.get("next")))
-        flash("Anmeldung fehlgeschlagen. Benutzername oder Passwort sind falsch.", "error")
+        if credentials and not locked:
+            mp.count_failed_login(mentor_id, auth.FAILED_LOGIN_PERIOD)
+        # the same text in all cases, it must not tell which accounts exist
+        flash("Anmeldung fehlgeschlagen. Benutzername oder Passwort sind falsch, oder es gab zu viele Fehlversuche. "
+              f"Dann ist die Anmeldung höchstens {auth.FAILED_LOGIN_PERIOD} Minuten gesperrt.", "error")
     return render_template("login.html")
 
 
@@ -60,6 +68,7 @@ def change_password():
             flash("Die beiden neuen Passwörter stimmen nicht überein.", "error")
         else:
             mp.set_password_hash(g.user_id, auth.hash_password(new))
+            auth.login_user(mp.get_credentials_by_id(g.user_id))    # ends all other sessions of this account
             mp.log(g.user, "Changed user password", "change_password", 0)
             flash("Das Passwort wurde geändert.", "success")
             return redirect(url_for("main.index"))

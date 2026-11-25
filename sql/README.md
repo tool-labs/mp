@@ -19,7 +19,7 @@ mariadb --defaults-file=~/replica.my.cnf -h tools.db.svc.wikimedia.cloud s51391_
 | `mentee` | web, job `sync-mentees` | one row per mentee (dewiki user id) |
 | `mentee_mentor` | web, job `sync-mentees` | one row per mentoring; `mm_stop IS NULL` = running; `mm_type` 0 = unset, 1 = normal, 2 = wish mentor |
 | `comentors` | job `refresh-comentors` | pairs from `{{Mentor}}` on WP:MP |
-| `mentor_auth` | web | login hashes (never in public dumps) |
+| `mentor_auth` | web | login hashes and failed logins (never in public dumps) |
 | `logging` | web | change log |
 | `mentees_recentchanges` | job `update-rc` | last 30 days of mentees' recent changes |
 | `mentee_articles` | – | legacy, empty |

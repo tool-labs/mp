@@ -266,6 +266,24 @@ def test_change_password(logged_in, mp_db):
     assert query(mp_db, "SELECT log_type FROM logging ORDER BY log_id DESC LIMIT 1")[0]["log_type"] == "change_password"
 
 
+def test_failed_logins_lock_the_account(client, login, mp_db):
+    row = "SELECT ma_failed_count, ma_failed_since, ma_updated FROM mentor_auth WHERE ma_mentor_id = 101"
+    before = query(mp_db, row)[0]
+    for _ in range(auth.MAX_FAILED_LOGINS):
+        login(password="falsch")
+    after = query(mp_db, row)[0]
+    assert after["ma_failed_count"] == auth.MAX_FAILED_LOGINS and after["ma_failed_since"] is not None
+    assert after["ma_updated"] == before["ma_updated"]
+    assert login().status_code == 200                       # right password, but locked
+    with mp_db.cursor() as cur:
+        cur.execute("UPDATE mentor_auth SET ma_failed_since = UTC_TIMESTAMP() - INTERVAL 1 HOUR")
+    mp_db.commit()
+    login(password="falsch")                                # a new period starts
+    assert query(mp_db, row)[0]["ma_failed_count"] == 1
+    assert login().status_code == 302
+    assert query(mp_db, row)[0]["ma_failed_count"] == 0
+
+
 def test_edit_mentor(logged_in, mp_db):
     page = logged_in.get("/mentor/102/bearbeiten")
     token = csrf_from(page)

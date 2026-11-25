@@ -309,6 +309,31 @@ class MPRepository(BaseRepository):
             WHERE m.mentor_user_name = %s
               AND m.mentor_user_name = %s COLLATE utf8mb4_bin""", (user_name, user_name))
 
+    def get_credentials_by_id(self, mentor_id):
+        return self.one("""
+            SELECT m.mentor_user_id, m.mentor_user_name, a.ma_password_hash, a.ma_legacy_hash
+            FROM mentor m JOIN mentor_auth a ON a.ma_mentor_id = m.mentor_user_id
+            WHERE m.mentor_user_id = %s""", (mentor_id,))
+
+    def login_locked(self, mentor_id, max_failed, minutes):
+        return bool(self.scalar("""
+            SELECT ma_failed_count >= %s AND ma_failed_since > UTC_TIMESTAMP() - INTERVAL %s MINUTE
+            FROM mentor_auth WHERE ma_mentor_id = %s""", (max_failed, minutes, mentor_id)))
+
+    def count_failed_login(self, mentor_id, minutes):
+        # assignments are evaluated from left to right: the count is set while ma_failed_since is still the old one
+        self.execute("""
+            UPDATE mentor_auth
+            SET ma_failed_count = IF(ma_failed_since > UTC_TIMESTAMP() - INTERVAL %s MINUTE,
+                                     LEAST(ma_failed_count + 1, 60000), 1),
+                ma_failed_since = IF(ma_failed_count = 1, UTC_TIMESTAMP(), ma_failed_since),
+                ma_updated = ma_updated
+            WHERE ma_mentor_id = %s""", (minutes, mentor_id))
+
+    def reset_failed_logins(self, mentor_id):
+        self.execute("""UPDATE mentor_auth SET ma_failed_count = 0, ma_failed_since = NULL, ma_updated = ma_updated
+                        WHERE ma_mentor_id = %s AND ma_failed_count > 0""", (mentor_id,))
+
     def set_password_hash(self, mentor_id, password_hash):
         return self.execute("""
             INSERT INTO mentor_auth (ma_mentor_id, ma_password_hash) VALUES (%s, %s)
