@@ -1,5 +1,6 @@
 """Integration tests against MariaDB (skipped without MP_TEST_DB_HOST)."""
 import datetime as dt
+from pathlib import Path
 
 import pytest
 from conftest import ALICE_PASSWORD, NOW, csrf_from
@@ -38,7 +39,9 @@ def test_migration_moves_passwords_out_of_mentor(mp_db):
     auth_rows = query(mp_db, "SELECT * FROM mentor_auth")
     assert [r["ma_mentor_id"] for r in auth_rows] == [101]
     assert auth_rows[0]["ma_legacy_hash"] and auth_rows[0]["ma_password_hash"] is None
-    assert query(mp_db, "SELECT version FROM schema_migrations ORDER BY 1") == [{"version": 1}, {"version": 2}]
+    migrations = (Path(__file__).parent.parent / "sql" / "migrations").glob("*.sql")
+    versions = sorted({int(m.name[:3]) for m in migrations})
+    assert [row["version"] for row in query(mp_db, "SELECT version FROM schema_migrations ORDER BY 1")] == versions
 
 
 def test_migration_converts_bot_tables_to_innodb(mp_db):
