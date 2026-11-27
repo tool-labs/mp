@@ -102,5 +102,6 @@ def check_csrf():
     if request.method != "POST":
         return
     sent = request.form.get("csrf_token", "")
-    if not sent or not hmac.compare_digest(sent, session.get("csrf", "")):
+    # bytes: compare_digest() raises TypeError for str with non-ASCII characters (HTTP 500 instead of 400)
+    if not sent or not hmac.compare_digest(sent.encode(), session.get("csrf", "").encode()):
         abort(400, "Ungültiges oder abgelaufenes Formular. Bitte lade die Seite neu.")

@@ -18,7 +18,7 @@ def _int_arg(name, source=None):
     value = (source or request.args).get(name, "").strip()
     if not value:
         return None
-    if not value.isdigit():
+    if not value.isdecimal():
         abort(400, f"Ungültiger Parameter {name}.")
     return int(value)
 
@@ -45,12 +45,12 @@ def _validate(form, mentor_ids):
     if not errors and values["stop"] and values["stop"] < values["start"]:
         errors.append("Das Ende liegt vor dem Beginn.")
     mentor = form.get("mentor_id", "")
-    if not mentor.isdigit() or int(mentor) not in mentor_ids:
+    if not mentor.isdecimal() or int(mentor) not in mentor_ids:
         errors.append("Bitte wähle einen gültigen Mentor.")
     else:
         values["mentor_id"] = int(mentor)
     mm_type = form.get("mm_type", "")
-    if not mm_type.isdigit() or int(mm_type) not in MM_TYPES:
+    if not mm_type.isdecimal() or int(mm_type) not in MM_TYPES:
         errors.append("Ungültiger Aufnahmetyp.")
     else:
         values["mm_type"] = int(mm_type)

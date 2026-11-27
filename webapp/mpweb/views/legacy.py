@@ -18,7 +18,7 @@ SIMPLE = {
 
 def _id(args, name="id"):
     value = args.get(name, "").strip()
-    if not value.isdigit():
+    if not value.isdecimal():
         abort(404, "Ungültige oder fehlende ID.")
     return int(value)
 

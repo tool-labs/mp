@@ -1,6 +1,8 @@
 """Parse ``{{Mentor|...}}`` templates on ``Wikipedia:Mentorenprogramm``."""
 import json
 import re
+import time
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -89,8 +91,31 @@ def parse_mentor_templates(wikitext):
     return result
 
 
-def fetch_main_page(opener=urllib.request.urlopen):
-    """Return ``(revision id, wikitext)`` of the programme's main page."""
+RETRY_DELAYS = (10, 60)   # seconds before the 2nd and 3rd attempt
+
+
+def _temporary(exc):
+    """Server errors (5xx) and network problems, not 4xx."""
+    if isinstance(exc, urllib.error.HTTPError):
+        return exc.code >= 500
+    return isinstance(exc, (urllib.error.URLError, TimeoutError, ConnectionError))
+
+
+def fetch_main_page(opener=urllib.request.urlopen, sleep=time.sleep):
+    """Return ``(revision id, wikitext)`` of the programme's main page.
+
+    Temporary errors (the API answered 503 several times a month) are retried twice.
+    """
+    for delay in (*RETRY_DELAYS, None):
+        try:
+            return _fetch_main_page(opener)
+        except Exception as exc:
+            if delay is None or not _temporary(exc):
+                raise
+            sleep(delay)
+
+
+def _fetch_main_page(opener):
     query = urllib.parse.urlencode({
         "action": "query", "prop": "revisions", "rvprop": "ids|content", "rvslots": "main",
         "titles": MAIN_PAGE, "format": "json", "formatversion": "2",

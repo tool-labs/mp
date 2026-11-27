@@ -123,6 +123,13 @@ def create_app(config=None):
                         (405, "Methode nicht erlaubt")):
         app.register_error_handler(code, _error_page(code, title))
 
+    @app.errorhandler(500)
+    def internal_error(exc):
+        # the traceback is logged by Flask; the page must not depend on the database
+        return render_template("error.html", code=500, title="Interner Fehler",
+                               message="Bei der Bearbeitung ist ein Fehler aufgetreten. "
+                                       "Bitte versuche es später noch einmal."), 500
+
     return app
 
 

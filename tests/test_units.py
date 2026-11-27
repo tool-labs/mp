@@ -249,6 +249,51 @@ def test_format_comment_escapes_and_links():
     assert f'<a href="{BASE}/wiki/Baz">Baz</a>' in html
 
 
+def test_format_comment_links_titles_with_special_characters():
+    html = str(recentchanges.format_comment("/* A & B */ [[Tom & Jerry]] [[O'Brien|x]]", BASE, "Seite"))
+    assert f'href="{BASE}/wiki/Seite#A_%26_B"' in html
+    assert f'href="{BASE}/wiki/Tom_%26_Jerry"' in html
+    assert f'href="{BASE}/wiki/O%27Brien"' in html
+    assert "&amp;amp;" not in html and "%26amp" not in html
+
+
+def _api_body():
+    import io
+    import json
+    body = {"query": {"pages": [{"revisions": [{"revid": 42, "slots": {"main": {"content": "x"}}}]}]}}
+    return io.BytesIO(json.dumps(body).encode())
+
+
+def _http_error(code):
+    import urllib.error
+    return urllib.error.HTTPError("https://de.wikipedia.org/w/api.php", code, "error", {}, None)
+
+
+def test_fetch_main_page_retries_server_errors():
+    answers, waited = [_http_error(503), _http_error(503)], []
+
+    def opener(request, timeout):
+        if answers:
+            raise answers.pop(0)
+        return _api_body()
+
+    assert comentors.fetch_main_page(opener, sleep=waited.append) == (42, "x")
+    assert waited == list(comentors.RETRY_DELAYS)
+
+
+@pytest.mark.parametrize("errors,expected_waits", [([503] * 3, 2), ([404], 0)])
+def test_fetch_main_page_gives_up(errors, expected_waits):
+    import urllib.error
+    answers, waited = [_http_error(code) for code in errors], []
+
+    def opener(request, timeout):
+        raise answers.pop(0)
+
+    with pytest.raises(urllib.error.HTTPError):
+        comentors.fetch_main_page(opener, sleep=waited.append)
+    assert len(waited) == expected_waits
+
+
 def test_group_by_day():
     rows = [rc_row(rc_timestamp=b"20240115120000"), rc_row(rc_timestamp=b"20240115080000"),
             rc_row(rc_timestamp=b"20240114230000")]   # 00:00 on the 15th in Berlin

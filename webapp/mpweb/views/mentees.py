@@ -5,7 +5,7 @@ from flask import Blueprint, abort, current_app, flash, g, redirect, render_temp
 
 from ..auth import login_required
 from ..db import get_mp, get_wiki
-from ..helpers import clamp_int, days_since, parse_mw_timestamp, utcnow
+from ..helpers import MAX_TEXT, clamp_int, days_since, parse_mw_timestamp, utcnow
 from ..recentchanges import build_change, group_by_day
 from .mentors import mentee_activity
 
@@ -79,6 +79,8 @@ def edit(mentee_id):
         name = request.form.get("user_name", "").strip()
         if not name:
             flash("Der Benutzername darf nicht leer sein.", "error")
+        elif len(name) > MAX_TEXT or len(request.form.get("remark", "").strip()) > MAX_TEXT:
+            flash(f"Benutzername und Anmerkung dürfen höchstens {MAX_TEXT} Zeichen lang sein.", "error")
         else:
             mp.update_mentee(mentee_id, name, request.form.get("remark", "").strip())
             mp.log(g.user, f"Updated mentee data for {name}", "update_mentee", mentee_id)

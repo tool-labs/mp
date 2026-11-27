@@ -12,6 +12,8 @@ AWARDS = ["keine", "Bronze", "Silber", "Gold", "Platin", "Smaragd", "Rubin",
 # number of finished mentorings needed for the award with the same index
 AWARD_THRESHOLDS = [0, 10, 25, 50, 100, 250, 500, 750, 1000]
 
+MAX_TEXT = 255   # varchar(255): user names and remarks
+
 MM_TYPES = {0: ("?", "nicht gesetzt"), 1: ("N", "Normal"), 2: ("W", "Wunschmentor")}
 
 MONTHS_DE = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli",

@@ -7,7 +7,7 @@ from flask import Blueprint, abort, flash, g, redirect, render_template, request
 
 from ..auth import login_required
 from ..db import get_mp, get_wiki
-from ..helpers import AWARD_THRESHOLDS, AWARDS, next_award_due, parse_date, utcnow
+from ..helpers import AWARD_THRESHOLDS, AWARDS, MAX_TEXT, next_award_due, parse_date, utcnow
 
 bp = Blueprint("mentors", __name__)
 log = logging.getLogger(__name__)
@@ -67,6 +67,8 @@ def edit(mentor_id):
         name = form.get("user_name", "").strip()
         if not name:
             errors.append("Der Benutzername darf nicht leer sein.")
+        if len(name) > MAX_TEXT or len(form.get("remark", "").strip()) > MAX_TEXT:
+            errors.append(f"Benutzername und Anmerkung dürfen höchstens {MAX_TEXT} Zeichen lang sein.")
         try:
             date_in = parse_date(form.get("date_in"))
             date_out = parse_date(form.get("date_out"))
@@ -75,7 +77,7 @@ def edit(mentor_id):
         except ValueError as exc:
             errors.append(str(exc))
         award = form.get("award", "0")
-        if not award.isdigit() or int(award) >= len(AWARDS):
+        if not award.isdecimal() or int(award) >= len(AWARDS):
             errors.append("Ungültige Auszeichnung.")
         if not errors:
             mp.update_mentor(mentor_id, name, date_in, date_out, form.get("barnstar") == "1",

@@ -40,18 +40,23 @@ def _article_url(base, title):
     return f"{base}/wiki/{quote(wiki_title(title), safe=':/')}"
 
 
+def _escaped_url(base, title):
+    """URL for a title taken from escaped text (``&amp;`` must become ``&`` again before quoting)."""
+    return _article_url(base, Markup(title).unescape())
+
+
 def format_comment(comment, base, page_title):
     """Escape an edit summary and turn section markers and wiki links into links."""
     text = str(escape(to_text(comment) or ""))
 
     def section(match):
-        anchor = quote(match.group(1).replace(" ", "_"), safe="")
+        anchor = quote(Markup(match.group(1)).unescape().replace(" ", "_"), safe="")
         return (f'<a class="autocomment" href="{_article_url(base, page_title)}#{anchor}">'
                 f'→\u200e{match.group(1)}</a>')
 
     text = _SECTION_RE.sub(section, text)
-    text = _PIPED_LINK_RE.sub(lambda m: f'<a href="{_article_url(base, m.group(1))}">{m.group(2)}</a>', text)
-    text = _LINK_RE.sub(lambda m: f'<a href="{_article_url(base, m.group(1))}">{m.group(1)}</a>', text)
+    text = _PIPED_LINK_RE.sub(lambda m: f'<a href="{_escaped_url(base, m.group(1))}">{m.group(2)}</a>', text)
+    text = _LINK_RE.sub(lambda m: f'<a href="{_escaped_url(base, m.group(1))}">{m.group(1)}</a>', text)
     return Markup(text)
 
 

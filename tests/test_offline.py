@@ -47,6 +47,7 @@ def test_legacy_search_redirect(offline_client):
 
 
 @pytest.mark.parametrize("query", ["action=doesnotexist", "action=viewmentor", "action=viewmentee&id=abc",
+                                   "action=viewmentor&id=²",
                                    "action=edit&what=foo&id=1"])
 def test_legacy_unknown_gives_404(offline_client, query):
     response = offline_client.get(f"/index.php?{query}")
@@ -91,6 +92,9 @@ def test_protected_pages_redirect_to_login(offline_client):
 
 def test_post_without_csrf_is_rejected(offline_client):
     assert offline_client.post("/anmelden", data={"user": "a", "password": "b"}).status_code == 400
+    for token in ("ünicode", "²"):
+        data = {"user": "a", "password": "b", "csrf_token": token}
+        assert offline_client.post("/anmelden", data=data).status_code == 400
     assert offline_client.post("/abmelden").status_code == 400
 
 
@@ -146,3 +150,13 @@ def test_next_must_be_a_local_path(offline_client, target):
     with offline_client.application.test_request_context():
         assert _safe_next(target) == "/"
         assert _safe_next("/mentor/102?x=//y") == "/mentor/102?x=//y"
+
+
+def test_internal_error_page(offline_client):
+    def broken():
+        raise RuntimeError("boom")
+    offline_client.application.view_functions["main.about"] = broken
+    offline_client.application.config["PROPAGATE_EXCEPTIONS"] = False
+    response = offline_client.get("/info")
+    assert response.status_code == 500
+    assert "Interner Fehler" in response.get_data(as_text=True)
