@@ -393,35 +393,50 @@ def test_sync_mentees(databases):
                                              "{{WP:Mentorenprogramm/Hinweis Mentorat|Mentor=Dave}}",
                                      "redirect": "en:User:Neu Mentee", "target_text": None}}
     now = NOW.replace(microsecond=0)
-    result = sync.sync_mentees(mp, wiki, fetch=lambda titles: {t: pages.get(t) for t in titles}, now=now)
+    histories, calls = {"Benutzer:Neu Mentee": ["{{Mentor gesucht}}", "{{Mentor gesucht|Dave|ja}}"]}, []
+
+    def history(title, start, end):
+        calls.append((title, start))
+        return histories.get(title, ["Hallo"])
+
+    result = sync.sync_mentees(mp, wiki, fetch=lambda titles: {t: pages.get(t) for t in titles}, now=now,
+                               history=history)
     assert result.started == [("Neu Mentee", "Dave")] and result.stopped == [("Alt Neuling", "Bob")]
     assert result.skipped == [] and result.reopened == []
+    # all mentorings without a type, oldest first; Neuling2 only from the end of the previous mentoring
+    assert [(m, t) for m, _, t, _ in result.typed] == [("Kurz", 1), ("Neuling2", 1), ("Neu Mentee", 2)]
+    assert calls[:2] == [("Benutzer:Kurz", None), ("Benutzer:Neuling2", dt.datetime(2020, 3, 1, 10, 0))]
 
     conn = databases["mp"]
     assert query(conn, "SELECT mm_mentor_id, mm_start, mm_stop, mm_type FROM mentee_mentor "
                        "WHERE mm_mentee_id = 300") == [{"mm_mentor_id": 104, "mm_start": now, "mm_stop": None,
-                                                        "mm_type": 0}]
+                                                        "mm_type": 2}]
+    assert query(conn, "SELECT COUNT(*) AS n FROM mentee_mentor WHERE mm_type = 0") == [{"n": 0}]
     assert query(conn, "SELECT mm_stop FROM mentee_mentor WHERE mm_mentee_id = 204") == [{"mm_stop": now}]
     assert query(conn, "SELECT mentee_user_name FROM mentee WHERE mentee_user_id = 300") == \
         [{"mentee_user_name": "Neu Mentee"}]
     assert {r["log_type"] for r in query(conn, "SELECT log_type FROM logging WHERE log_user_name = %s",
-                                         (sync.LOG_USER,))} == {"sync_start", "sync_stop"}
+                                         (sync.LOG_USER,))} == {"sync_start", "sync_stop", "sync_type"}
 
     # Alt Neuling is back within 24 hours with the same mentor: the mentoring is re-opened
     with databases["wiki"].cursor() as cur:
         cur.execute("INSERT INTO categorylinks (cl_from, cl_target_id) VALUES (5204, 2)")
     pages["Benutzer:Alt Neuling"] = {"text": "{{X|Mentor=Bob}}", "redirect": None, "target_text": None}
     result = sync.sync_mentees(mp, wiki, fetch=lambda titles: {t: pages.get(t) for t in titles},
-                               now=now + dt.timedelta(hours=1))
+                               now=now + dt.timedelta(hours=1), history=history)
     assert result.reopened == [("Alt Neuling", "Bob")] and result.started == result.stopped == []
     assert query(conn, "SELECT mm_stop FROM mentee_mentor WHERE mm_mentee_id = 204") == [{"mm_stop": None}]
-    assert sync.sync_mentees(mp, wiki, fetch=dict, now=now).summary().startswith("0 started, 0 reopened, 0 stopped")
+    summary = sync.sync_mentees(mp, wiki, fetch=dict, now=now, history=history).summary()
+    assert summary.startswith("0 started, 0 reopened, 0 stopped")
 
 
 def test_sync_mentees_dry_run(databases):
     mp, wiki = repos(databases)
-    result = sync.sync_mentees(mp, wiki, fetch=lambda titles: {}, dry_run=True)
+    result = sync.sync_mentees(mp, wiki, fetch=lambda titles: {}, dry_run=True,
+                               history=lambda title, start, end: ["{{Mentor gesucht|Alice}}"])
     assert result.skipped == [("Benutzer:Neu Mentee", "Benutzerseite nicht gefunden")]
+    assert [(m, t) for m, _, t, _ in result.typed] == [("Kurz", 1), ("Neuling2", 2)]
+    assert query(databases["mp"], "SELECT COUNT(*) AS n FROM mentee_mentor WHERE mm_type = 0") == [{"n": 2}]
     assert query(databases["mp"], "SELECT COUNT(*) AS n FROM logging WHERE log_user_name = %s",
                  (sync.LOG_USER,)) == [{"n": 0}]
 

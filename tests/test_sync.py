@@ -115,6 +115,15 @@ class FakeWiki:
     def user_ids(self, names):
         return {n: self.users[n] for n in names if n in self.users}
 
+    def user_names(self, ids):
+        return {i: n for n, i in self.users.items() if i in ids}
+
+
+@pytest.fixture(autouse=True)
+def no_api(monkeypatch):
+    """The type check reads the user page history; here every page is a plain one without a wish."""
+    monkeypatch.setattr(sync, "fetch_history", lambda title, start, end: ["Hallo"])
+
 
 class FakeMP:
     def __init__(self, relations, mentees, mentors, fail_insert_for=()):
@@ -170,7 +179,25 @@ class FakeMP:
                 r["stop"] = stop
 
     def add_relation(self, mentor_id, mentee_id, start, stop, mm_type):
-        self.relations.append({"mentor_id": mentor_id, "mentee_id": mentee_id, "start": start, "stop": stop})
+        self.relations.append({"mentor_id": mentor_id, "mentee_id": mentee_id, "start": start, "stop": stop,
+                               "type": mm_type})
+
+    def relations_with_unset_type(self):
+        return [{"mm_start": r["start"], "mm_stop": r["stop"], "mentee_user_id": r["mentee_id"],
+                 "mentee_user_name": self.mentees[r["mentee_id"]], "mentor_user_id": r["mentor_id"],
+                 "mentor_user_name": self.mentors[r["mentor_id"]]}
+                for r in sorted(self.relations, key=lambda r: r["start"]) if r.get("type", 1) == 0]
+
+    def previous_stop(self, mentee_id, start):
+        stops = [r["stop"] for r in self.relations if r["mentee_id"] == mentee_id and r["stop"] and r["stop"] <= start]
+        return max(stops, default=None)
+
+    def set_relation_type(self, mentor_id, mentee_id, start, mm_type):
+        for r in self.relations:
+            if (r["mentor_id"], r["mentee_id"], r["start"]) == (mentor_id, mentee_id, start) and r["type"] == 0:
+                r["type"] = mm_type
+                return 1
+        return 0
 
     def log(self, user, comment, action, target=0):
         self.logs.append((user, action, target))
@@ -226,6 +253,9 @@ def test_sync_mentees():
     assert running == {(1, 101), (5323869, 103), (7, 101), (8, 102)}
     assert mp.mentors[103] == "AsepTisch" and mp.mentees[5323869] == "LingoLink"
     assert [a for _, a, _ in mp.logs].count("sync_start") == 2
+    # the new mentorings got their type in the same run
+    assert sorted((n, t) for n, _, t, _ in result.typed) == [("LingoLink", 1), ("Wechsel", 1)]
+    assert [a for _, a, _ in mp.logs].count("sync_type") == 2
     assert json.loads(mp.meta[sync.META_REPORT])["stopped"] == [["Weg", "Bob"]]
     assert not mp.locked
 

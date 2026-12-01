@@ -252,6 +252,17 @@ class MPRepository(BaseRepository):
             JOIN mentor mo ON mo.mentor_user_id = mm.mm_mentor_id
             WHERE mm.mm_type = 0 ORDER BY mm.mm_start""")
 
+    def set_relation_type(self, mentor_id, mentee_id, start, mm_type):
+        """Set the type of a mentoring that has none yet; returns the number of changed rows."""
+        return self.execute("""UPDATE mentee_mentor SET mm_type = %s
+                               WHERE mm_mentor_id = %s AND mm_mentee_id = %s AND mm_start = %s
+                                 AND mm_type = 0""", (mm_type, mentor_id, mentee_id, start))
+
+    def previous_stop(self, mentee_id, start):
+        """End of the mentee's last mentoring that ended before *start* (``None`` if there is none)."""
+        return self.scalar("""SELECT MAX(mm_stop) FROM mentee_mentor
+                              WHERE mm_mentee_id = %s AND mm_stop <= %s""", (mentee_id, start))
+
     def short_relations(self, max_hours=24):
         return self.all("""
             SELECT mm.mm_start, mm.mm_stop, me.mentee_user_id, me.mentee_user_name,

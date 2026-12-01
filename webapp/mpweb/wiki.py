@@ -52,6 +52,14 @@ class WikiRepository(BaseRepository):
                 result[to_text(row["user_name"])] = int(row["user_id"])
         return result
 
+    def user_names(self, user_ids):
+        """Return ``{user id: current user name}`` for the existing users among *user_ids*."""
+        result = {}
+        for chunk in _chunks(set(user_ids)):
+            for row in self.all("SELECT user_id, user_name FROM user WHERE user_id IN %s", (chunk,)):
+                result[int(row["user_id"])] = to_text(row["user_name"])
+        return result
+
     def edit_count(self, user_id):
         return self.scalar("SELECT user_editcount FROM user WHERE user_id = %s", (user_id,))
 

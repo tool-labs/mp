@@ -63,4 +63,10 @@ sh ~/mp/jobs/run-python-job.sh sync-mentees             # scheduled every 20 min
   in the report – one broken page no longer stops the run.
 * Safety: empty category or empty database → abort; more than 25 mentorings to stop in one run → abort
   (replica problem?), override with `--force`. A database lock prevents overlapping runs.
+* **Type of the mentoring** (`mm_type`, `webapp/mpweb/mmtype.py`): after the sync, up to 50 mentorings without a
+  type (oldest first, new ones included) get one from the mentee's user page history. "Wunschmentor" (2) if a
+  revision between the end of the mentee's previous mentoring (or the first revision) and the start of this one –
+  the page state at the beginning included – contains `{{Mentor gesucht|<mentor>}}` (or `{{Hilfe gesucht|…}}`)
+  naming the mentor who took over; otherwise "Normal" (1), also for a wish for another mentor or a deleted user
+  page. If the history cannot be read, the type stays unset and is retried in the next run.
 * Every change is written to the change log (`/log`, user `sync-mentees`).

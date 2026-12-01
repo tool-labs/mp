@@ -1,7 +1,9 @@
 {% extends "base.html" %}
 {% block heading %}Wartung: Aufnahmetyp fehlt{% endblock %}
 {% block content %}
-<p>Betreuungen, bei denen noch nicht eingetragen ist, ob sie per Wunschmentor oder „normal“ zustande kamen ({{ relations | length }}).</p>
+<p>Betreuungen, bei denen noch nicht eingetragen ist, ob sie per Wunschmentor oder „normal“ zustande kamen ({{ relations | length }}).
+Der Job <code>sync-mentees</code> trägt den Typ alle 20 Minuten selbst ein (bis zu 50 Betreuungen je Lauf, aus der Versionsgeschichte der Benutzerseite);
+hier bleiben nur Betreuungen, deren Versionsgeschichte gerade nicht gelesen werden konnte.</p>
 <div class="table-wrap"><table class="data">
   <thead><tr><th>Beginn</th><th>Ende</th><th>Mentee</th><th>Mentor</th>{% if is_editor %}<th></th>{% endif %}</tr></thead>
   <tbody>{% set with_duration = false %}{% include "_relation_rows.html" %}</tbody>

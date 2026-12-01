@@ -7,7 +7,9 @@ This replaces the database part of SpBot's ``mp-helper.py``:
   (or any ``|Mentor=``) on the user page. A mentoring with the same mentor that
   was stopped less than 24 hours ago is re-opened instead;
 * a running mentoring whose mentee left the category is stopped;
-* renamed mentees and mentors are updated (matched by user id).
+* renamed mentees and mentors are updated (matched by user id);
+* mentorings without a type get "Wunschmentor" or "Normal" from the user page
+  history (see ``mmtype``).
 
 User pages that are redirects are supported: the template is searched on the
 redirect page itself first (e.g. ``#WEITERLEITUNG [[en:User:X]]`` followed by
@@ -26,6 +28,7 @@ import pymysql
 
 from .comentors import API_URL, USER_AGENT, normalize_user
 from .helpers import utcnow
+from .mmtype import classify_unset, fetch_history
 from .wiki import MENTEE_CATEGORY
 
 log = logging.getLogger(__name__)
@@ -56,6 +59,7 @@ class SyncResult:
     stopped: list = dataclasses.field(default_factory=list)    # (mentee, mentor)
     renamed: list = dataclasses.field(default_factory=list)    # (old name, new name)
     skipped: list = dataclasses.field(default_factory=list)    # (page/user, reason)
+    typed: list = dataclasses.field(default_factory=list)      # (mentee, mentor, mm_type, reason)
     dry_run: bool = False
 
     def as_dict(self):
@@ -64,7 +68,7 @@ class SyncResult:
 
     def summary(self):
         return (f"{len(self.started)} started, {len(self.reopened)} reopened, {len(self.stopped)} stopped, "
-                f"{len(self.renamed)} renamed, {len(self.skipped)} skipped"
+                f"{len(self.renamed)} renamed, {len(self.skipped)} skipped, {len(self.typed)} typed"
                 + (" (dry run)" if self.dry_run else ""))
 
 
@@ -156,13 +160,20 @@ def plan(member_ids, mentorings):
 
 # ------------------------------------------------------------------ run
 
-def sync_mentees(mp, wiki, fetch=fetch_user_pages, dry_run=False, force=False, now=None):
-    """Run one synchronisation; see the module docstring."""
+def sync_mentees(mp, wiki, fetch=fetch_user_pages, dry_run=False, force=False, now=None, history=None):
+    """Run one synchronisation; see the module docstring. Afterwards the type of
+    mentorings without one is set (``mmtype``)."""
     now = (now or utcnow()).replace(microsecond=0)
     if not mp.acquire_lock(LOCK_NAME):
         raise SyncAborted("another sync-mentees run is still active")
     try:
         result = _sync(mp, wiki, fetch, dry_run, force, now)
+        typed, failed = classify_unset(mp, wiki, history=history or fetch_history, dry_run=dry_run, log_user=LOG_USER)
+        result.typed += typed
+        result.skipped += [(f"Benutzer:{name}", reason) for name, reason in failed]
+        for name, reason in failed:
+            log.warning("sync: type not set for %s: %s", name, reason)
+        log.info("sync: type set for %d mentorings", len(typed))
     finally:
         mp.release_lock(LOCK_NAME)
     if not dry_run:
