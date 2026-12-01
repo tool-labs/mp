@@ -80,9 +80,10 @@ def edit(mentor_id):
         if not award.isdecimal() or int(award) >= len(AWARDS):
             errors.append("Ungültige Auszeichnung.")
         if not errors:
-            mp.update_mentor(mentor_id, name, date_in, date_out, form.get("barnstar") == "1",
-                             int(award), form.get("remark", "").strip())
-            mp.log(g.user, f"Updated mentor data for {name}", "update_mentor", mentor_id)
+            with mp.transaction():      # change and log entry together (review C35)
+                mp.update_mentor(mentor_id, name, date_in, date_out, form.get("barnstar") == "1",
+                                 int(award), form.get("remark", "").strip())
+                mp.log(g.user, f"Updated mentor data for {name}", "update_mentor", mentor_id)
             flash(f"Die Daten von {name} wurden gespeichert.", "success")
             return redirect(url_for(".detail", mentor_id=mentor_id))
         for error in errors:

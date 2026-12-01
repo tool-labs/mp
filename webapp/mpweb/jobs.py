@@ -25,6 +25,13 @@ RC_KEEP_DAYS = 30
 # more recent changes than this that are gone at once: do not trust the replica
 GONE_MIN, GONE_MAX_SHARE = 50, 0.25
 META_COMENTORS_REVID = "comentors_revid"
+META_COMENTORS_TEMPLATES = "comentors_templates"
+# fewer mentor templates than this share of the last run: WP:MP was probably emptied or vandalised
+MIN_TEMPLATE_SHARE = 0.5
+
+
+class ComentorsAborted(RuntimeError):
+    """WP:MP looks implausible; nothing was changed."""
 
 
 def _repos(config):
@@ -58,18 +65,29 @@ def remove_hidden_recent_changes(mp, wiki):
 
 
 def refresh_comentors(mp, fetch=fetch_main_page, force=False):
-    """Update ``comentors`` and ``mentor.mentor_pause`` if WP:MP changed."""
+    """Update ``comentors`` and ``mentor.mentor_pause`` if WP:MP changed.
+
+    Refuses (``ComentorsAborted``, nothing changed, exit 1) a page without mentor templates or
+    with fewer than half of the last run's, unless *force*: an emptied or vandalised WP:MP would
+    otherwise delete all co-mentors and pauses.
+    """
     revid, text = fetch()
     if not force and mp.get_meta(META_COMENTORS_REVID) == str(revid):
         log.info("co-mentors: revision %s already processed", revid)
         return False
     parsed = parse_mentor_templates(text)
+    last = mp.get_meta(META_COMENTORS_TEMPLATES)
+    last = int(last) if last and last.isdecimal() else 0
+    if not force and (not parsed or len(parsed) < last * MIN_TEMPLATE_SHARE):
+        raise ComentorsAborted(f"revision {revid} has {len(parsed)} mentor templates, the last one {last}; "
+                               "nothing changed (vandalism? check WP:MP or run with --force)")
     ids = mp.mentor_ids_by_name()
     pairs = comentor_pairs(parsed, ids)
     paused = {ids[name] for name, meta in parsed.items() if meta["pause"] and name in ids}
     mp.replace_comentors(pairs)
     mp.set_paused_mentors(paused)
     mp.set_meta(META_COMENTORS_REVID, revid)
+    mp.set_meta(META_COMENTORS_TEMPLATES, len(parsed))
     log.info("co-mentors: revision %s, %d templates, %d pairs, %d paused",
              revid, len(parsed), len(pairs), len(paused))
     return True
@@ -79,7 +97,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("command", choices=["update-rc", "refresh-comentors", "sync-mentees"])
     parser.add_argument("--force", action="store_true",
-                        help="refresh even if unchanged / stop more mentorings than the safety limit")
+                        help="refresh even if unchanged or implausible / stop more mentorings than the safety limit")
     parser.add_argument("--dry-run", action="store_true", help="sync-mentees: only report, change nothing")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -96,6 +114,9 @@ def main(argv=None):
             refresh_comentors(mp, force=args.force)
     except SyncAborted as exc:
         log.error("sync-mentees aborted: %s", exc)
+        return 1
+    except ComentorsAborted as exc:
+        log.error("refresh-comentors aborted: %s", exc)
         return 1
     finally:
         mp.close()

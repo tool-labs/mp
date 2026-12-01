@@ -1,4 +1,7 @@
 """Login throttling and sessions, with a repository in memory (no database)."""
+import contextlib
+import copy
+
 import pytest
 from conftest import csrf_from
 from mpweb import auth, create_app
@@ -32,7 +35,17 @@ class FakeMP:
         self.row["ma_password_hash"] = password_hash
 
     def log(self, *args):
-        pass
+        if getattr(self, "log_fails", False):
+            raise RuntimeError("log table not writable")
+
+    @contextlib.contextmanager
+    def transaction(self):
+        saved = copy.deepcopy(self.row)
+        try:
+            yield
+        except BaseException:
+            self.row = saved
+            raise
 
     def close(self):
         pass
@@ -129,3 +142,16 @@ def test_session_does_not_contain_the_hash(app, fake):
     login(client)
     with client.session_transaction() as session:
         assert fake.row["ma_password_hash"] not in str(dict(session))
+
+
+def test_password_change_and_log_entry_are_one_transaction(app, fake):
+    """Review C35: if the log entry cannot be written, the password stays the old one."""
+    client = app.test_client()
+    login(client)
+    token = csrf_from(client.get("/passwort"))
+    old_hash = fake.row["ma_password_hash"]
+    fake.log_fails = True
+    with pytest.raises(RuntimeError):
+        client.post("/passwort", data={"current": PASSWORD, "new": "neuespasswort", "repeat": "neuespasswort",
+                                       "csrf_token": token})
+    assert fake.row["ma_password_hash"] == old_hash

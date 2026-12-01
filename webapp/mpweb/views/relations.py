@@ -92,16 +92,19 @@ def edit():
         errors, values = _validate(request.form, {m["mentor_user_id"] for m in mentors})
         if not errors:
             try:
-                changed = mp.update_relation((rel["mm_mentor_id"], rel["mm_mentee_id"], rel["mm_start"]),
-                                             values["mentor_id"], values["start"], values["stop"],
-                                             values["mm_type"])
+                with mp.transaction():      # change and log entry together (review C35)
+                    changed = mp.update_relation((rel["mm_mentor_id"], rel["mm_mentee_id"], rel["mm_start"]),
+                                                 values["mentor_id"], values["start"], values["stop"],
+                                                 values["mm_type"])
+                    if changed:
+                        mp.log(g.user, f"Updated mentee-mentor relation between '{rel['mentor_user_name']}' "
+                                       f"and '{rel['mentee_user_name']}'", "update_menteementor",
+                               rel["mm_mentee_id"])
             except pymysql.err.IntegrityError:
                 changed, errors = None, ["Es gibt bereits eine Betreuung mit diesem Mentor und Beginn."]
             if changed == 0:
                 errors = ["Die Betreuung wurde inzwischen geändert. Bitte lade die Seite neu."]
             elif changed:
-                mp.log(g.user, f"Updated mentee-mentor relation between '{rel['mentor_user_name']}' "
-                               f"and '{rel['mentee_user_name']}'", "update_menteementor", rel["mm_mentee_id"])
                 flash("Die Betreuung wurde gespeichert.", "success")
                 return redirect(url_for("mentees.detail", mentee_id=rel["mm_mentee_id"]))
         for error in errors:
@@ -125,16 +128,17 @@ def create():
     if request.method == "POST":
         errors, values = _validate(request.form, {m["mentor_user_id"] for m in mentors})
         if not errors:
+            mentor_name = next(m["mentor_user_name"] for m in mentors
+                               if m["mentor_user_id"] == values["mentor_id"])
             try:
-                mp.add_relation(values["mentor_id"], mentee_id, values["start"], values["stop"],
-                                values["mm_type"])
+                with mp.transaction():      # change and log entry together (review C35)
+                    mp.add_relation(values["mentor_id"], mentee_id, values["start"], values["stop"],
+                                    values["mm_type"])
+                    mp.log(g.user, f"Added mentee-mentor relation between '{mentor_name}' and "
+                                   f"'{mentee['mentee_user_name']}'", "add_menteementor", mentee_id)
             except pymysql.err.IntegrityError:
                 errors = ["Es gibt bereits eine Betreuung mit diesem Mentor und Beginn."]
             else:
-                mentor_name = next(m["mentor_user_name"] for m in mentors
-                                   if m["mentor_user_id"] == values["mentor_id"])
-                mp.log(g.user, f"Added mentee-mentor relation between '{mentor_name}' and "
-                               f"'{mentee['mentee_user_name']}'", "add_menteementor", mentee_id)
                 flash("Die Betreuung wurde angelegt.", "success")
                 return redirect(url_for("mentees.detail", mentee_id=mentee_id))
         for error in errors:
@@ -153,8 +157,9 @@ def delete():
     start = _datetime_arg("start", request.form)
     if mentee_id is None or mentor_id is None or start is None:
         abort(400, "Die Parameter sind unvollständig.")
-    if not mp.delete_relation(mentor_id, mentee_id, start):
-        abort(404, "Die Betreuung existiert nicht (mehr).")
-    mp.log(g.user, f"Relation gelöscht {mentor_id} -> {mentee_id} ({start})", "delete_mm", mentee_id)
+    with mp.transaction():      # change and log entry together (review C35)
+        if not mp.delete_relation(mentor_id, mentee_id, start):
+            abort(404, "Die Betreuung existiert nicht (mehr).")
+        mp.log(g.user, f"Relation gelöscht {mentor_id} -> {mentee_id} ({start})", "delete_mm", mentee_id)
     flash("Die Betreuung wurde gelöscht.", "success")
     return redirect(url_for("mentees.detail", mentee_id=mentee_id))

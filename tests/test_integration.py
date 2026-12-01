@@ -378,6 +378,7 @@ def test_refresh_comentors(databases):
         {"co_mentor_id": 101, "co_comentor_id": 102}, {"co_mentor_id": 102, "co_comentor_id": 101},
         {"co_mentor_id": 102, "co_comentor_id": 104}]
     assert query(conn, "SELECT mentor_user_id FROM mentor WHERE mentor_pause = 1") == [{"mentor_user_id": 101}]
+    # one template instead of two: half of the last run is still plausible
     assert jobs.refresh_comentors(mp, fetch=lambda: (8, "{{Mentor|Mentor=Bob}}")) is True
     assert query(conn, "SELECT COUNT(*) AS n FROM comentors") == [{"n": 0}]
     assert query(conn, "SELECT COUNT(*) AS n FROM mentor WHERE mentor_pause = 1") == [{"n": 0}]

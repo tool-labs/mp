@@ -67,9 +67,10 @@ def change_password():
         elif new != form.get("repeat", ""):
             flash("Die beiden neuen Passwörter stimmen nicht überein.", "error")
         else:
-            mp.set_password_hash(g.user_id, auth.hash_password(new))
+            with mp.transaction():      # change and log entry together (review C35)
+                mp.set_password_hash(g.user_id, auth.hash_password(new))
+                mp.log(g.user, "Changed user password", "change_password", 0)
             auth.login_user(mp.get_credentials_by_id(g.user_id))    # ends all other sessions of this account
-            mp.log(g.user, "Changed user password", "change_password", 0)
             flash("Das Passwort wurde geändert.", "success")
             return redirect(url_for("main.index"))
     return render_template("change_password.html", min_length=auth.MIN_PASSWORD_LENGTH)

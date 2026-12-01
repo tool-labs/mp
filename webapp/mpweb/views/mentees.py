@@ -82,8 +82,9 @@ def edit(mentee_id):
         elif len(name) > MAX_TEXT or len(request.form.get("remark", "").strip()) > MAX_TEXT:
             flash(f"Benutzername und Anmerkung dürfen höchstens {MAX_TEXT} Zeichen lang sein.", "error")
         else:
-            mp.update_mentee(mentee_id, name, request.form.get("remark", "").strip())
-            mp.log(g.user, f"Updated mentee data for {name}", "update_mentee", mentee_id)
+            with mp.transaction():      # change and log entry together (review C35)
+                mp.update_mentee(mentee_id, name, request.form.get("remark", "").strip())
+                mp.log(g.user, f"Updated mentee data for {name}", "update_mentee", mentee_id)
             flash(f"Die Daten von {name} wurden gespeichert.", "success")
             return redirect(url_for(".detail", mentee_id=mentee_id))
     return render_template("mentee_edit.html", mentee=mentee,
