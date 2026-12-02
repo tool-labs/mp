@@ -353,3 +353,40 @@ def test_remove_hidden_recent_changes(total, gone, removed):
     fake = FakeRecentChanges(list(range(total)), range(gone, total))
     assert jobs.remove_hidden_recent_changes(fake, fake) == removed
     assert (fake.deleted or set()) == set(range(removed))
+
+
+class _RCFake:
+    """Local table and replica for ``jobs.update_recent_changes``: records the start time asked for."""
+
+    def __init__(self, latest):
+        self.latest, self.since = latest, None
+
+    def latest_rc_timestamp(self):
+        return self.latest
+
+    def mentee_recent_changes(self, since):
+        self.since = since
+        return []
+
+    def insert_recent_changes(self, rows):
+        return 0
+
+    def delete_recent_changes_before(self, timestamp):
+        return 0
+
+    def recent_change_ids(self):
+        return []
+
+    def delete_recent_changes(self, rc_ids):
+        return 0
+
+
+@pytest.mark.parametrize("latest, since", [
+    ("20261202120000", "20261202100000"),   # late replicated changes of the last 2 hours again
+    ("20261102130000", "20261102120000"),   # not before the 30 days kept
+    (None, "20261102120000"),               # empty table
+])
+def test_update_recent_changes_overlap(latest, since):
+    fake = _RCFake(latest)
+    jobs.update_recent_changes(fake, fake, now=dt.datetime(2026, 12, 2, 12, 0))
+    assert fake.since == since

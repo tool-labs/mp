@@ -22,6 +22,9 @@ log = logging.getLogger("mpweb.jobs")
 
 ANALYTICS_HOST = "dewiki.analytics.db.svc.wikimedia.cloud"
 RC_KEEP_DAYS = 30
+# Changes can show up on the replica later than newer ones (replication lag): fetch this much
+# before the newest copied change again; INSERT IGNORE on rc_id skips the ones already there.
+RC_OVERLAP = dt.timedelta(hours=2)
 # more recent changes than this that are gone at once: do not trust the replica
 GONE_MIN, GONE_MAX_SHARE = 50, 0.25
 META_COMENTORS_REVID = "comentors_revid"
@@ -43,7 +46,10 @@ def update_recent_changes(mp, wiki, now=None):
     """Copy new recent changes of mentees into ``mentees_recentchanges``."""
     now = now or utcnow()
     oldest = mw_timestamp(now - dt.timedelta(days=RC_KEEP_DAYS))
-    since = max(mp.latest_rc_timestamp() or oldest, oldest)
+    latest = mp.latest_rc_timestamp()
+    if latest:
+        latest = mw_timestamp(dt.datetime.strptime(latest, "%Y%m%d%H%M%S") - RC_OVERLAP)
+    since = max(latest or oldest, oldest)
     rows = wiki.mentee_recent_changes(since)
     inserted = mp.insert_recent_changes(rows)
     deleted = mp.delete_recent_changes_before(oldest)
