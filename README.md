@@ -25,7 +25,7 @@ writes the lists on the wiki from the read-only [API v1](docs/api.md).
 ## Development
 
 ```sh
-python3.11 -m venv .venv && . .venv/bin/activate
+python3.13 -m venv .venv && . .venv/bin/activate
 pip install -r requirements-dev.txt
 pytest                      # unit tests; integration tests are skipped
 ```

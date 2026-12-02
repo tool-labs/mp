@@ -1,6 +1,6 @@
 # Deployment on Toolforge (tool `mp`)
 
-Webservice type `python3.11`: uwsgi serves `~/www/python/src/app.py` with the venv
+Webservice type `python3.13`: uwsgi serves `~/www/python/src/app.py` with the venv
 `~/www/python/venv`.
 
 1. **Backup** the database (see `sql/README.md`).
@@ -11,9 +11,9 @@ Webservice type `python3.11`: uwsgi serves `~/www/python/src/app.py` with the ve
    ```sh
    mkdir -p ~/www/python && ln -sfn ~/mp/webapp ~/www/python/src
    toolforge webservice stop                       # old php7.4
-   toolforge webservice python3.11 shell -- bash -c \
+   toolforge webservice python3.13 shell -- bash -c \
      'python3 -m venv ~/www/python/venv && ~/www/python/venv/bin/pip install -U pip && ~/www/python/venv/bin/pip install -r ~/www/python/src/requirements.txt'
-   toolforge webservice python3.11 start
+   toolforge webservice python3.13 start
    ```
 6. **Jobs**: `diff <(toolforge jobs dump) ~/toolforge_jobs.yaml`, then `toolforge jobs load ~/toolforge_jobs.yaml`.
 7. Check <https://mp.toolforge.org/>, `~/uwsgi.log`, `~/logs/update-mentees-rc.*`.
@@ -29,9 +29,9 @@ The bot (`/data/project/spbot/bot/scripts/userscripts/mp-helper.py`) no longer t
 they are kept as a reference. Order:
 
 1. **Backup** the database (see `sql/README.md`).
-2. **Code**: `cd ~/mp && git pull`, then `toolforge webservice python3.11 restart` (API v1).
+2. **Code**: `cd ~/mp && git pull`, then `toolforge webservice python3.13 restart` (API v1).
 3. Check `https://mp.toolforge.org/api/v1/mentees`, `/api/v1/counts`, `/api/v1/archive/2026/10`.
-4. **Dry run** of the sync: `toolforge jobs run sync-dry-run --image python3.11 --wait
+4. **Dry run** of the sync: `toolforge jobs run sync-dry-run --image python3.13 --wait
    --command "sh ~/mp/jobs/run-python-job.sh sync-mentees --dry-run"`, read `~/sync-dry-run.out/.err`
    (only the counts are logged; compare `Kategorie:Benutzer:Mentee` with `/api/v1/mentees` for the
    names). One-off jobs are removed by Toolforge when they have finished.

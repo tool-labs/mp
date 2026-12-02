@@ -5,14 +5,14 @@
 ## Frequent jobs (Flask app, venv ~/www/python/venv)
 - name: cronjob-update-mentees-rc
   command: sh ~/mp/jobs/run-python-job.sh update-rc
-  image: python3.11
+  image: python3.13
   schedule: "*/3  *   *   *   *"
   emails: onfailure
   filelog-stdout: logs/update-mentees-rc.out
   filelog-stderr: logs/update-mentees-rc.err
 - name: refresh-comentors
   command: sh ~/mp/jobs/run-python-job.sh refresh-comentors
-  image: python3.11
+  image: python3.13
   schedule: "17,47  *   *   *   *"
   emails: onfailure
   filelog-stdout: logs/refresh-comentors.out
@@ -20,7 +20,7 @@
 # mentorings from Kategorie:Benutzer:Mentee; SpBot's mp-helper (:00/:20/:40) writes the wiki lists afterwards
 - name: sync-mentees
   command: sh ~/mp/jobs/run-python-job.sh sync-mentees
-  image: python3.11
+  image: python3.13
   schedule: "15,35,55  *   *   *   *"
   emails: onfailure
   filelog-stdout: logs/sync-mentees.out
