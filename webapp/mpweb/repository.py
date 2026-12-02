@@ -171,7 +171,8 @@ class MPRepository(BaseRepository):
         except (pymysql.err.OperationalError, pymysql.err.InternalError) as exc:
             code = exc.args[0] if exc.args else None
             if code == 1969:  # ER_STATEMENT_TIMEOUT
-                raise InvalidPattern("Die Suche hat zu lange gedauert; bitte einen einfacheren Ausdruck verwenden.") from exc
+                raise InvalidPattern("Die Suche hat zu lange gedauert; "
+                                     "bitte einen einfacheren Ausdruck verwenden.") from exc
             if code in (1139, 1305, 3685, 3692, 3693, 3695, 3696, 3697):
                 detail = exc.args[1] if len(exc.args) > 1 else exc
                 raise InvalidPattern(f"Ungültiger regulärer Ausdruck: {detail}") from exc
