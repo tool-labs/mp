@@ -195,6 +195,8 @@ def test_search(client):
     assert "Keine Treffer" in body
     body = text(client.get("/suche?q=(&where=mentee"))
     assert "Ungültiger regulärer Ausdruck" in body
+    body = text(client.get("/suche?q=" + "a" * 101))
+    assert "zu lang" in body
     assert client.get("/suche?q=Carol&where=mentor&s=1&active=on").status_code == 200   # not redirected
 
 

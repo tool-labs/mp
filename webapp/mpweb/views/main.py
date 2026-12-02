@@ -109,5 +109,5 @@ def search():
         if where != "mentor":
             context["mentees"] = mp.find_mentees(query, active, inactive)
     except InvalidPattern as exc:
-        flash(f"Ungültiger regulärer Ausdruck: {exc}", "error")
+        flash(str(exc), "error")
     return render_template("search.html", **context)

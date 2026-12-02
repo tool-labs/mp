@@ -21,7 +21,12 @@ _MENTEE_STATUS = """
 
 
 class InvalidPattern(ValueError):
-    """The search pattern is not a valid regular expression."""
+    """The search pattern cannot be used: invalid, too long or too slow (message in German)."""
+
+
+# The search takes a public regular expression: cap its length and the time of the query.
+MAX_PATTERN_LENGTH = 100
+REGEXP_TIMEOUT_SECONDS = 2
 
 
 def _activity_having(active, inactive):
@@ -158,12 +163,18 @@ class MPRepository(BaseRepository):
 
     # ------------------------------------------------------------ search
 
-    def _regexp(self, sql, args):
+    def _regexp(self, sql, pattern):
+        if len(pattern) > MAX_PATTERN_LENGTH:
+            raise InvalidPattern(f"Der Suchbegriff ist zu lang (höchstens {MAX_PATTERN_LENGTH} Zeichen).")
         try:
-            return self.all(sql, args)
+            return self.all(f"SET STATEMENT max_statement_time = {REGEXP_TIMEOUT_SECONDS} FOR {sql}", (pattern,))
         except (pymysql.err.OperationalError, pymysql.err.InternalError) as exc:
-            if exc.args and exc.args[0] in (1139, 1305, 3685, 3692, 3693, 3695, 3696, 3697):
-                raise InvalidPattern(str(exc.args[1] if len(exc.args) > 1 else exc)) from exc
+            code = exc.args[0] if exc.args else None
+            if code == 1969:  # ER_STATEMENT_TIMEOUT
+                raise InvalidPattern("Die Suche hat zu lange gedauert; bitte einen einfacheren Ausdruck verwenden.") from exc
+            if code in (1139, 1305, 3685, 3692, 3693, 3695, 3696, 3697):
+                detail = exc.args[1] if len(exc.args) > 1 else exc
+                raise InvalidPattern(f"Ungültiger regulärer Ausdruck: {detail}") from exc
             raise
 
     def find_mentors(self, pattern, active=True, inactive=True, exact=False):
@@ -174,20 +185,22 @@ class MPRepository(BaseRepository):
             cond += " AND mentor_out IS NULL"
         elif inactive and not active:
             cond += " AND mentor_out IS NOT NULL"
-        return self._regexp(f"""SELECT mentor_user_id, mentor_user_name, mentor_in, mentor_out
-                                FROM mentor WHERE {cond} ORDER BY mentor_user_name""", (pattern,))
+        sql = f"""SELECT mentor_user_id, mentor_user_name, mentor_in, mentor_out
+                  FROM mentor WHERE {cond} ORDER BY mentor_user_name"""
+        return self.all(sql, (pattern,)) if exact else self._regexp(sql, pattern)
 
     def find_mentees(self, pattern, active=True, inactive=True, exact=False):
         if not active and not inactive:
             return []
         cond = "me.mentee_user_name = %s" if exact else "me.mentee_user_name COLLATE utf8mb4_unicode_ci REGEXP %s"
-        return self._regexp(f"""
+        sql = f"""
             SELECT me.mentee_user_id, me.mentee_user_name, {_MENTEE_STATUS}
             FROM mentee me LEFT JOIN mentee_mentor mm ON mm.mm_mentee_id = me.mentee_user_id
             WHERE {cond}
             GROUP BY me.mentee_user_id, me.mentee_user_name
             {_activity_having(active, inactive)}
-            ORDER BY me.mentee_user_name COLLATE utf8mb4_unicode_ci""", (pattern,))
+            ORDER BY me.mentee_user_name COLLATE utf8mb4_unicode_ci"""
+        return self.all(sql, (pattern,)) if exact else self._regexp(sql, pattern)
 
     def suggest_names(self, prefix, where="all", limit=15):
         like = prefix.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
