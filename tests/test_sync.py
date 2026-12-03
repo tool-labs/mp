@@ -152,6 +152,9 @@ class FakeMP:
     def ensure_mentor(self, mentor_id, name, today):
         self.mentors[mentor_id] = name
 
+    def mentor_ids_by_name(self):
+        return {name: mentor_id for mentor_id, name in self.mentors.items()}
+
     def ensure_mentee(self, mentee_id, name):
         if mentee_id in self.fail_insert_for:
             raise pymysql.err.DataError(1366, "Incorrect string value")
@@ -239,7 +242,8 @@ def scenario():
 
 def test_sync_mentees():
     mp, wiki = scenario()
-    result = sync.sync_mentees(mp, wiki, fetch=lambda titles: {t: PAGES.get(t) for t in titles}, now=NOW)
+    result = sync.sync_mentees(mp, wiki, fetch=lambda titles: {t: PAGES.get(t) for t in titles}, now=NOW,
+                               mentor_list=lambda: {"AsepTisch"})
 
     assert result.started == [("LingoLink", "AsepTisch"), ("Wechsel", "Bob")]
     assert result.reopened == [("Zurück", "Alice")]
@@ -264,7 +268,7 @@ def test_sync_dry_run_changes_nothing():
     mp, wiki = scenario()
     before = [dict(r) for r in mp.relations]
     result = sync.sync_mentees(mp, wiki, fetch=lambda titles: {t: PAGES.get(t) for t in titles},
-                               dry_run=True, now=NOW)
+                               dry_run=True, now=NOW, mentor_list=lambda: {"AsepTisch"})
     assert result.dry_run and result.stopped == [("Weg", "Bob")] and len(result.started) == 3
     assert mp.relations == before and mp.logs == [] and mp.meta == {}
 
@@ -290,3 +294,45 @@ def test_sync_respects_lock():
     mp.locked = True
     with pytest.raises(sync.SyncAborted, match="still active"):
         sync.sync_mentees(mp, wiki, fetch=dict, now=NOW)
+
+
+def test_sync_new_mentor_must_be_listed():
+    """C37: a user page cannot make an arbitrary account a mentor."""
+    mp, wiki = scenario()
+    calls = []
+
+    def mentor_list():
+        calls.append(1)
+        return {"Alice", "Bob"}          # AsepTisch has no template on the main page
+
+    result = sync.sync_mentees(mp, wiki, fetch=lambda titles: {t: PAGES.get(t) for t in titles}, now=NOW,
+                               mentor_list=mentor_list)
+    reasons = dict(result.skipped)
+    assert "nicht im Mentorenprogramm" in reasons["Benutzer:LingoLink"]
+    assert 103 not in mp.mentors and 5323869 not in mp.mentees
+    assert result.started == [("Wechsel", "Bob")]      # known mentors still work
+    assert len(calls) == 1
+
+
+def test_sync_known_mentors_do_not_need_the_list():
+    mp, wiki = scenario()
+    wiki.members = {"Bleibt", "Weg", "Wechsel"}
+
+    def mentor_list():
+        raise AssertionError("not needed")
+
+    result = sync.sync_mentees(mp, wiki, fetch=lambda titles: {t: PAGES.get(t) for t in titles}, now=NOW,
+                               mentor_list=mentor_list)
+    assert result.started == [("Wechsel", "Bob")]
+
+
+def test_sync_mentor_list_unavailable():
+    mp, wiki = scenario()
+
+    def mentor_list():
+        raise OSError("HTTP 503")
+
+    result = sync.sync_mentees(mp, wiki, fetch=lambda titles: {t: PAGES.get(t) for t in titles}, now=NOW,
+                               mentor_list=mentor_list)
+    assert "nicht abrufbar: HTTP 503" in dict(result.skipped)["Benutzer:LingoLink"]
+    assert result.started == [("Wechsel", "Bob")] and 103 not in mp.mentors

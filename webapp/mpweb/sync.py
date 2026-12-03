@@ -5,7 +5,10 @@ This replaces the database part of SpBot's ``mp-helper.py``:
 * a user page in the category without a running mentoring starts one; the
   mentor is taken from ``{{WP:Mentorenprogramm/Hinweis Mentorat|Mentor=…}}``
   (or any ``|Mentor=``) on the user page. A mentoring with the same mentor that
-  was stopped less than 24 hours ago is re-opened instead;
+  was stopped less than 24 hours ago is re-opened instead. The mentor must
+  already be in the table ``mentor`` or have a ``{{Mentor}}`` template on
+  ``Wikipedia:Mentorenprogramm``; otherwise the page is skipped, so that a user
+  page cannot turn an arbitrary account into a mentor;
 * a running mentoring whose mentee left the category is stopped;
 * renamed mentees and mentors are updated (matched by user id);
 * mentorings without a type get "Wunschmentor" or "Normal" from the user page
@@ -26,7 +29,7 @@ import urllib.request
 
 import pymysql
 
-from .comentors import API_URL, USER_AGENT, normalize_user
+from .comentors import API_URL, MAIN_PAGE, USER_AGENT, fetch_main_page, normalize_user, parse_mentor_templates
 from .helpers import utcnow
 from .mmtype import classify_unset, fetch_history
 from .wiki import MENTEE_CATEGORY
@@ -135,6 +138,11 @@ def fetch_user_pages(titles, opener=urllib.request.urlopen):
     return result
 
 
+def listed_mentors():
+    """Return the normalised names of all mentors with a template on the programme's main page."""
+    return set(parse_mentor_templates(fetch_main_page()[1]))
+
+
 # ------------------------------------------------------------------ planning
 
 def plan(member_ids, mentorings):
@@ -160,14 +168,17 @@ def plan(member_ids, mentorings):
 
 # ------------------------------------------------------------------ run
 
-def sync_mentees(mp, wiki, fetch=fetch_user_pages, dry_run=False, force=False, now=None, history=None):
+def sync_mentees(mp, wiki, fetch=fetch_user_pages, dry_run=False, force=False, now=None, history=None,
+                 mentor_list=None):
     """Run one synchronisation; see the module docstring. Afterwards the type of
-    mentorings without one is set (``mmtype``)."""
+    mentorings without one is set (``mmtype``). *mentor_list* returns the mentor
+    names on the main page (default ``listed_mentors``); it is only called when a
+    user page names a mentor who is not in the database yet."""
     now = (now or utcnow()).replace(microsecond=0)
     if not mp.acquire_lock(LOCK_NAME):
         raise SyncAborted("another sync-mentees run is still active")
     try:
-        result = _sync(mp, wiki, fetch, dry_run, force, now)
+        result = _sync(mp, wiki, fetch, dry_run, force, now, mentor_list or listed_mentors)
         typed, failed = classify_unset(mp, wiki, history=history or fetch_history, dry_run=dry_run, log_user=LOG_USER)
         result.typed += typed
         result.skipped += [(f"Benutzer:{name}", reason) for name, reason in failed]
@@ -182,7 +193,7 @@ def sync_mentees(mp, wiki, fetch=fetch_user_pages, dry_run=False, force=False, n
     return result
 
 
-def _sync(mp, wiki, fetch, dry_run, force, now):
+def _sync(mp, wiki, fetch, dry_run, force, now, mentor_list):
     result = SyncResult(dry_run=dry_run)
     names = wiki.category_user_names(MENTEE_CATEGORY)
     mentorings = mp.sync_mentorings()
@@ -240,10 +251,27 @@ def _sync(mp, wiki, fetch, dry_run, force, now):
                 continue
             mentor_names[name] = mentor
         mentor_ids = wiki.user_ids(set(mentor_names.values())) if mentor_names else {}
+        known = set(mp.mentor_ids_by_name().values()) if mentor_names else set()
+        listed = None
         for name, mentor in mentor_names.items():
             if mentor not in mentor_ids:
                 result.skipped.append((f"Benutzer:{name}", f"Mentor „{mentor}“ ist kein Benutzerkonto"))
                 continue
+            if mentor_ids[mentor] not in known:
+                if listed is None:
+                    try:
+                        listed = mentor_list()
+                    except Exception as exc:     # network/API: skip the new mentors, keep the rest
+                        log.warning("sync: mentor list not available: %s", exc)
+                        listed = exc
+                if isinstance(listed, Exception):
+                    result.skipped.append((f"Benutzer:{name}", f"neuer Mentor „{mentor}“, {MAIN_PAGE} "
+                                                               f"nicht abrufbar: {listed}"))
+                    continue
+                if mentor not in listed:
+                    result.skipped.append((f"Benutzer:{name}", f"Mentor „{mentor}“ ist nicht im Mentorenprogramm "
+                                                               f"(keine Vorlage auf {MAIN_PAGE})"))
+                    continue
             if mentor == name:
                 result.skipped.append((f"Benutzer:{name}", "Mentee ist als eigener Mentor eingetragen"))
                 continue
