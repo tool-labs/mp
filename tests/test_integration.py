@@ -181,7 +181,9 @@ def test_stats(client):
     assert "<svg" in body
     assert "4</strong> Benutzer" in body
     assert "Abweichung" in body
-    assert str(NOW.year) in body
+    # ISO year of the latest mentoring start in the fixtures (in January, this is still last year)
+    year = (NOW - dt.timedelta(days=20)).isocalendar().year
+    assert f"<figcaption>{year}: " in body
 
 
 def test_search(client):
