@@ -7,6 +7,7 @@
   command: sh ~/mp/jobs/run-python-job.sh update-rc
   image: python3.13
   schedule: "*/3  *   *   *   *"
+  retry: 3
   emails: onfailure
   filelog-stdout: logs/update-mentees-rc.out
   filelog-stderr: logs/update-mentees-rc.err
@@ -14,6 +15,7 @@
   command: sh ~/mp/jobs/run-python-job.sh refresh-comentors
   image: python3.13
   schedule: "17,47  *   *   *   *"
+  retry: 3
   emails: onfailure
   filelog-stdout: logs/refresh-comentors.out
   filelog-stderr: logs/refresh-comentors.err
@@ -22,6 +24,7 @@
   command: sh ~/mp/jobs/run-python-job.sh sync-mentees
   image: python3.13
   schedule: "15,35,55  *   *   *   *"
+  retry: 3
   emails: onfailure
   filelog-stdout: logs/sync-mentees.out
   filelog-stderr: logs/sync-mentees.err
