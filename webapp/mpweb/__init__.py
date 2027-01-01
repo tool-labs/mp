@@ -59,6 +59,13 @@ def compress(response):
     return response
 
 
+def security_headers(response):
+    """Forbid showing the tool in a frame (clickjacking) and guessing content types."""
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    return response
+
+
 def _static_version(app):
     """URL default adding ``v=<mtime>`` to static URLs, so they can be cached long."""
     versions = {}
@@ -84,6 +91,7 @@ def create_app(config=None):
         app.config.update(config)
     app.url_defaults(_static_version(app))
     app.after_request(compress)
+    app.after_request(security_headers)
 
     from .views import api, legacy, main, maintenance, mentees, mentors, relations
     from .views import auth as auth_views

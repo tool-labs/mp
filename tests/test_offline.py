@@ -160,3 +160,12 @@ def test_internal_error_page(offline_client):
     response = offline_client.get("/info")
     assert response.status_code == 500
     assert "Interner Fehler" in response.get_data(as_text=True)
+
+
+@pytest.mark.parametrize("path,status", [("/anmelden", 200), ("/index.php?action=login", 301),
+                                         ("/static/app.js", 200), ("/gibtsnicht", 404)])
+def test_security_headers(offline_client, path, status):
+    response = offline_client.get(path, headers={"Accept-Encoding": "gzip"})
+    assert response.status_code == status
+    assert response.headers["X-Frame-Options"] == "DENY"
+    assert response.headers["X-Content-Type-Options"] == "nosniff"
