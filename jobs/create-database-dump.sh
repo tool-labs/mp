@@ -1,5 +1,5 @@
 #!/bin/bash
-# Daily public SQL dump. Runs several times per night (see toolforge_jobs.yaml)
+# Daily public SQL dump. May run again after a failure (retry in toolforge_jobs.yaml)
 # and does nothing if today's dump already exists and looks complete.
 # The table mentor_auth (password hashes) is never included, mentees_recentchanges only
 # without its rows (30 days copy of the wiki; may contain what was hidden there later).

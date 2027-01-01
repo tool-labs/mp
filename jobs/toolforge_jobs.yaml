@@ -29,25 +29,26 @@
   filelog-stdout: logs/sync-mentees.out
   filelog-stderr: logs/sync-mentees.err
 ##############################################################################
-## Daily jobs
+## Daily jobs (not at 00:00 UTC: the cluster is busy then and skips runs)
 - name: daily-log-cleanup
   command: sh ~/mp/jobs/remove-old-logs.sh
   image: trixie
-  schedule: "0 0  *   *   *"
+  schedule: "9 1  *   *   *"
   emails: onfailure
   filelog-stdout: logs/remove-old-logs.out
   filelog-stderr: logs/remove-old-logs.err
 - name: create-database-dump
   command: bash ~/mp/jobs/create-database-dump.sh
   image: mariadb
-  schedule: "0,10,20 0  *   *   *"
+  schedule: "19 1  *   *   *"
+  retry: 3
   emails: onfailure
   filelog-stdout: logs/create-database-dump.out
   filelog-stderr: logs/create-database-dump.err
 - name: delete-old-database-dump
   command: sh ~/mp/jobs/delete-old-database-dump.sh
   image: trixie
-  schedule: "0 0  *   *   *"
+  schedule: "39 1  *   *   *"
   emails: onfailure
   filelog-stdout: logs/delete-old-database-dump.out
   filelog-stderr: logs/delete-old-database-dump.err
