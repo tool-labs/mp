@@ -34,7 +34,7 @@ The integration tests need a MariaDB server. They create (and drop!) the databas
 `mp_test` and `wiki_test`:
 
 ```sh
-docker run -d --rm -p 3306:3306 -e MARIADB_ROOT_PASSWORD=root mariadb:10.6
+docker run -d --rm -p 3306:3306 -e MARIADB_ROOT_PASSWORD=root mariadb:10.11
 MP_TEST_DB_HOST=127.0.0.1 MP_TEST_DB_USER=root MP_TEST_DB_PASSWORD=root pytest
 ```
 
@@ -46,7 +46,7 @@ MP_DB_HOST=127.0.0.1 WIKI_DB_HOST=127.0.0.1 MP_DB_NAME=mp_test WIKI_DB_NAME=wiki
 MP_DB_USER=root MP_DB_PASSWORD=root MP_SECRET_KEY=dev MP_INSECURE_COOKIES=1 flask --app app run
 ```
 
-GitHub Actions (`.github/workflows/ci.yml`) runs ruff, the full test suite against MariaDB 10.6
+GitHub Actions (`.github/workflows/ci.yml`) runs ruff, the full test suite against MariaDB 10.11
 and a smoke test of the running app on every push and pull request.
 
 ## Configuration

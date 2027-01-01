@@ -11,8 +11,8 @@ jobs:
     runs-on: ubuntu-latest
     services:
       mariadb:
-        # same major version as ToolsDB
-        image: mariadb:10.6
+        # same version as ToolsDB
+        image: mariadb:10.11
         env:
           MARIADB_ROOT_PASSWORD: root
         ports: ["3306:3306"]
@@ -24,8 +24,8 @@ jobs:
       MP_TEST_DB_USER: root
       MP_TEST_DB_PASSWORD: root
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           # Toolforge image python3.13
           python-version: "3.13"
