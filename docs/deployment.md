@@ -10,6 +10,7 @@ Webservice type `python3.13`: uwsgi serves `~/www/python/src/app.py` with the ve
 5. **Webservice**:
    ```sh
    mkdir -p ~/www/python && ln -sfn ~/mp/webapp ~/www/python/src
+   ln -s ~/mp/webapp/uwsgi.ini ~/www/python/uwsgi.ini   # log settings
    toolforge webservice stop                       # old php7.4
    toolforge webservice python3.13 shell -- bash -c \
      'python3 -m venv ~/www/python/venv && ~/www/python/venv/bin/pip install -U pip && ~/www/python/venv/bin/pip install -r ~/www/python/src/requirements.txt'
